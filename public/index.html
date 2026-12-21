@@ -216,6 +216,8 @@ main{padding-top:16px;display:block}
 .ph{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
 .ph h2{font-size:21px}
 .x{width:44px;height:44px;border-radius:50%;border:0;background:var(--soft);display:grid;place-items:center;flex:none}
+.del{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 16px;border-radius:22px;border:0;background:var(--soft);font-weight:600;flex:none;margin-left:auto}
+.lnk{background:none;border:0;padding:0;min-height:44px;font-weight:600;text-decoration:underline;color:var(--grey)}
 .seg{border:0;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .seg input,.seg2 input{position:absolute;opacity:0;width:1px;height:1px;margin:0}
 .seg label,.seg2 label{min-height:48px;border-radius:14px;border:1.5px solid var(--line);display:flex;align-items:center;justify-content:center;font-weight:600;text-align:center;padding:4px 8px;user-select:none;line-height:1.2}
@@ -354,7 +356,7 @@ body.folha #toast{bottom:calc(16px + env(safe-area-inset-bottom,0px))}
   <div class="scrim" data-a="fechar"></div>
   <form id="novo" class="painel" role="dialog" aria-modal="true" aria-labelledby="f-tit" novalidate>
     <div class="alca"></div>
-    <div class="ph"><h2 id="f-tit">Novo lançamento</h2><button type="button" class="x" data-a="fechar" aria-label="Fechar"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <div class="ph"><h2 id="f-tit">Novo lançamento</h2><button type="button" id="f-del2" class="del" hidden><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>Excluir</button><button type="button" class="x" data-a="fechar" aria-label="Fechar"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
     <button id="f-imp" class="impl" type="button" data-a="imp" style="margin-bottom:14px"><span>Importar extrato do banco (PDF)<small>Em vez de lançar um por um</small></span><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
     <fieldset class="seg">
       <legend class="sr">Tipo de lançamento</legend>

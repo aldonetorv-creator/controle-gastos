@@ -367,7 +367,7 @@ function renderIA(t) {
   const velha = b.e !== t.entrada || b.g !== t.gastos || b.gu !== t.guardado || b.n !== t.it.length;
   const sit = { boa: 'Mês saudável', atencao: 'Pede atenção', critica: 'Situação crítica' }[r.situacao];
   const tot = r.dicas.reduce((s, d) => s + d.eco, 0);
-  out.innerHTML = `<div class="card"><span class="sit sit-${r.situacao}">${sit}</span>${r.resumo ? `<p class="ia-res">${esc(r.resumo)}</p>` : ''}<p class="nota">Gerada em ${pad(q.getDate())}/${pad(q.getMonth() + 1)} às ${pad(q.getHours())}:${pad(q.getMinutes())}${velha ? '. Os lançamentos mudaram depois disso; gere de novo para atualizar.' : ''}</p></div>
+  out.innerHTML = `<div class="card"><span class="sit sit-${r.situacao}">${sit}</span>${r.resumo ? `<p class="ia-res">${esc(r.resumo)}</p>` : ''}<p class="nota">Gerada em ${pad(q.getDate())}/${pad(q.getMonth() + 1)} às ${pad(q.getHours())}:${pad(q.getMinutes())}${velha ? '. Os lançamentos mudaram depois disso; gere de novo para atualizar.' : ''}</p><button type="button" class="lnk" data-a="rman">Apagar esta análise</button></div>
 ${r.dicas.length ? `<div class="card"><h2 style="margin-bottom:12px">Recomendações para economizar</h2><ul class="lst econ">${r.dicas.map(d => `<li><span><b>${esc(d.titulo)}</b><p>${esc(d.como)}</p></span><span class="ev num">${d.eco ? `${brl0(d.eco * 100)}<small>por mês</small>` : ''}</span></li>`).join('')}</ul>${tot ? `<p class="tot">Seguindo as recomendações: até <b class="num">${brl0(tot * 100)}</b> por mês, ou ${brl0(tot * 1200)} por ano.</p>` : ''}</div>` : ''}
 ${r.positivos.length ? `<div class="card"><h2>Está indo bem</h2><ul class="lst pts">${r.positivos.map(x => `<li><span class="di" aria-hidden="true">✓</span><span>${esc(x)}</span></li>`).join('')}</ul></div>` : ''}
 ${r.alertas.length ? `<div class="card"><h2>Pede atenção</h2><ul class="lst pts at">${r.alertas.map(x => `<li><span class="di" aria-hidden="true">!</span><span>${esc(x)}</span></li>`).join('')}</ul></div>` : ''}
@@ -380,6 +380,11 @@ function renderUso() {
   if (el.hidden) return;
   const usd = v => 'US$ ' + Number(v || 0).toFixed(2).replace('.', ',');
   el.textContent = `Uso da IA em ${nomeMes(u.mes)}: ${u.analise} ${u.analise === 1 ? 'análise' : 'análises'} e ${u.extrato} ${u.extrato === 1 ? 'parte' : 'partes'} de extrato lidas. Gasto estimado: ${usd(u.dolares)}, de um limite de ${usd(u.limite)} por mês.`;
+}
+function apagarAnalise() {
+  const ym = S.mes;
+  S.anLocal.delete(ym);
+  mudar([{ path: 'analises/' + ym, data: null }], `Análise de ${nomeMes(ym)} apagada.`);
 }
 function carregarUso() {
   if (S.usuario !== 'admin') return;
@@ -833,7 +838,7 @@ function abrir() {
   S.aberto = true; $('sheet').hidden = false; $('novo').scrollTop = 0; folha(true);
   $('f-imp').hidden = !!S.edit;
   requestAnimationFrame(() => $('sheet').classList.add('on'));
-  setTimeout(() => $('f-valor').focus({ preventScroll: true }), 60);
+  if (!S.edit) setTimeout(() => $('f-valor').focus({ preventScroll: true }), 60);
 }
 function fechar() {
   if (!S.aberto) return;
@@ -859,14 +864,14 @@ function entrarEdicao(k) {
   if (kind === 'rec') $(x.tipo === 'recorrente' ? 's-mes' : 's-diante').checked = true;
   $('f-tit').textContent = 'Editar lançamento';
   $('f-ok').textContent = 'Salvar alteração';
-  $('f-del').hidden = false; $('f-erro').textContent = '';
+  $('f-del').hidden = false; $('f-del2').hidden = false; $('f-erro').textContent = '';
   rotData(); rotExcluir();
   abrir();
 }
 function sairEdicao() {
   S.edit = null;
   $('f-tit').textContent = 'Novo lançamento'; $('f-ok').textContent = 'Adicionar';
-  $('f-del').hidden = true; $('w-escopo').hidden = true;
+  $('f-del').hidden = true; $('f-del2').hidden = true; $('w-escopo').hidden = true;
   $('f-data').value = dataPadrao(); $('f-repete').checked = false;
   limparForm(); aoMudarTipo();
 }
@@ -982,6 +987,7 @@ $('f-repete').addEventListener('change', rotData);
 $('f-cat').addEventListener('change', e => { if (e.isTrusted) catTocada = true; });
 document.querySelectorAll('input[name=escopo]').forEach(r => r.addEventListener('change', rotExcluir));
 $('f-del').addEventListener('click', excluir);
+$('f-del2').addEventListener('click', excluir);
 $('fab').addEventListener('click', novo);
 $('novo').addEventListener('submit', async e => {
   e.preventDefault();
@@ -1013,6 +1019,7 @@ document.addEventListener('click', e => {
   else if (a === 'impsalvar') salvarImp();
   else if (a === 'impdescartar') { S.imp = { etapa: 'escolher' }; renderImp(); }
   else if (a === 'impver' || a === 'impia') { const m = S.imp.mesPrincipal; fecharImp(); S.imp = null; irMes(m); irPara(a === 'impia' ? 'ia' : 'lancamentos'); if (a === 'impia') setTimeout(analisar, 50); }
+  else if (a === 'rman') apagarAnalise();
   else if (a === 'rmlote') { const lid = b.dataset.l; mudar([{ path: `meses/${S.mes}/lotes/${lid}`, data: null }], 'Extrato removido deste mês.'); }
 });
 $('imp-c').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'imp-senha') { e.preventDefault(); const s = e.target.value; if (s) lerPdf(s); } });
