@@ -1,0 +1,21 @@
+{
+  // Controle de gastos: página + API num Worker do Cloudflare (plano grátis).
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "controle-gastos",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-12-15",
+  "assets": { "directory": "./public" },
+  "observability": { "enabled": true },
+  "durable_objects": {
+    "bindings": [{ "name": "DADOS", "class_name": "Dados" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Dados"] }],
+  "vars": {
+    // Teto de gasto com IA por mês, em dólares (estimado pelo uso de tokens). Ao chegar nele, a IA para até o mês virar.
+    "LIMITE_DOLARES_MES": "25"
+  }
+  // Segredos, cadastrados no painel do Cloudflare (nunca aqui):
+  //   ANTHROPIC_API_KEY  chave da API da Anthropic
+  //   SENHA_CAIO         senha do usuário caio_henrique
+  //   SENHA_ADMIN        senha do usuário admin
+}
