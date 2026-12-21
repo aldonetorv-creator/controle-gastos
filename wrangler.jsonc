@@ -10,6 +10,8 @@
     "bindings": [{ "name": "DADOS", "class_name": "Dados" }]
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Dados"] }],
+  // Número da versão publicada: o app usa para saber quando recarregar sozinho.
+  "version_metadata": { "binding": "VERSAO" },
   "vars": {
     // Teto de gasto com IA por mês, em dólares (estimado pelo uso de tokens). Ao chegar nele, a IA para até o mês virar.
     "LIMITE_DOLARES_MES": "25"

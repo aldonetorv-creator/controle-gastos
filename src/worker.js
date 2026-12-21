@@ -30,12 +30,16 @@ export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
     if (!url.pathname.startsWith('/api/')) return new Response('Página não encontrada.', { status: 404, headers: SEGURANCA });
+    let r;
     try {
-      return await api(req, env, ctx, url);
+      r = await api(req, env, ctx, url);
     } catch (e) {
       console.error('api', url.pathname, e?.stack || String(e));
-      return json({ erro: 'interno' }, 500);
+      r = json({ erro: 'interno' }, 500);
     }
+    // Toda resposta diz qual versão do app está publicada; quando muda, a página recarrega sozinha.
+    if (env.VERSAO?.id) r.headers.set('X-Versao', env.VERSAO.id);
+    return r;
   }
 };
 
@@ -76,6 +80,8 @@ async function api(req, env, ctx, url) {
     if (r.erro === 'bloqueado') return json(r, 429);
     return json(r, r.erro ? 400 : 200);
   }
+
+  if (rota === '/api/versao' && !post) return json({ ok: true });
 
   if (rota === '/api/eu' && !post) {
     const s = await db.eu(token);

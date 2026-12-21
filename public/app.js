@@ -83,6 +83,7 @@ async function api(caminho, { body, signal } = {}) {
     const t = await r.text();
     try { d = JSON.parse(t); } catch {}
   } catch (e) { throw { code: e?.name === 'AbortError' ? 'cancelled' : 'rede' }; }
+  notarVersao(r.headers.get('X-Versao'));
   if (r.status === 401 && caminho !== '/api/login') { sessaoTerminou(); throw { code: 'sessao' }; }
   if (!r.ok || !d || d.erro) throw { code: d?.erro || 'rede', d };
   return d;
@@ -94,7 +95,7 @@ const ia = (tipo, body, signal) => api('/api/ia/' + tipo, { body, signal }).then
 function destrancar(eu) {
   S.usuario = eu.usuario; S.nome = eu.nome || ''; S.login = eu.login || eu.usuario; S.iaOk = !!eu.ia; S.logado = true;
   document.body.classList.remove('trancado', 'iniciando');
-  $('lg-erro').textContent = ''; $('lg-fid-erro').textContent = '';
+  $('lg-erro').textContent = ''; $('lg-fid-erro').textContent = ''; $('lg-pass').value = '';
   estado('Carregando…');
   sincronizar(); carregarUso(); ofertaFid();
   irView(); render();
@@ -893,9 +894,29 @@ function sincronizar() {
   return lendo;
 }
 setInterval(() => { if (document.visibilityState === 'visible') sincronizar(); }, 15000);
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') sincronizar(); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') aoVoltar(); });
 addEventListener('online', () => sincronizar());
-addEventListener('pageshow', e => { if (e.persisted) sincronizar(); });
+addEventListener('pageshow', e => { if (e.persisted) aoVoltar(); });
+
+/* ---------- versão nova ---------- */
+// Cada publicação tem um número de versão, que vem em toda resposta do servidor. Quando ele muda, o app recarrega
+// sozinho na próxima vez que a pessoa voltar para ele, desde que não haja nada pela metade (gravação, lançamento
+// aberto, extrato sendo lido, análise da IA ou senha digitada).
+let versaoApp = '', versaoNova = false, voltouEm = 0;
+function notarVersao(v) {
+  if (!v) return;
+  if (!versaoApp) versaoApp = v;
+  else if (v !== versaoApp) { versaoNova = true; talvezRecarregar(); }
+}
+function talvezRecarregar() {
+  if (!versaoNova || document.visibilityState !== 'visible' || Date.now() - voltouEm > 15000) return;
+  if (S.aberto || S.impAberto || S.ia || pendentes.size || (!S.logado && $('lg-pass').value) || $('lg-fid-bt').disabled || document.querySelector('[data-a=fidon]')?.disabled) return;
+  location.reload();
+}
+function aoVoltar() {
+  voltouEm = Date.now();
+  if (S.logado) sincronizar(); else api('/api/versao').catch(() => {});
+}
 
 const atual = path => clone(docs.has(path) ? docs.get(path) : null);
 function erroGravar(e) {
