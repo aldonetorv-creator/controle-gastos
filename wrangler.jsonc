@@ -1,5 +1,5 @@
 {
-  // Controle de gastos: página + API num Worker do Cloudflare (plano grátis).
+  // Controle de Gastos: página + API num Worker do Cloudflare (plano grátis).
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "controle-gastos",
   "main": "src/worker.js",

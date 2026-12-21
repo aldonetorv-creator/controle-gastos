@@ -24,7 +24,7 @@ async function corpo(req, max) {
   return t.length > max ? null : t;
 }
 
-const LIMITE = { login: 2_000, docs: 4_000_000, ia: 200_000 };
+const LIMITE = { login: 2_000, faceid: 16_000, docs: 4_000_000, ia: 200_000 };
 
 export default {
   async fetch(req, env, ctx) {
@@ -53,16 +53,34 @@ async function api(req, env, ctx, url) {
   if (rota === '/api/login' && post) {
     const t = await corpo(req, LIMITE.login);
     let b; try { b = JSON.parse(t); } catch { return json({ erro: 'formato' }, 400); }
-    const r = await db.login({ usuario: b?.usuario, senha: b?.senha, ip: req.headers.get('CF-Connecting-IP') || 'local', lembrar: !!b?.lembrar });
+    const r = await db.login({ usuario: b?.usuario, senha: b?.senha, ip: req.headers.get('CF-Connecting-IP') || 'local', lembrar: !!b?.lembrar, faceid: !!b?.faceid });
     if (r.erro === 'bloqueado') return json(r, 429);
     if (r.erro) return json(r, 401);
-    return json({ usuario: r.usuario, nome: r.nome, ia: r.ia }, 200, { 'Set-Cookie': cookie(r.token, r.maxAge) });
+    return json({ usuario: r.usuario, nome: r.nome, login: r.login, ia: r.ia }, 200, { 'Set-Cookie': cookie(r.token, r.maxAge) });
+  }
+
+  // Face ID: o endereço do site (rpId) amarra a chave do iPhone a este site.
+  if (rota.startsWith('/api/faceid/') && post) {
+    const t = await corpo(req, LIMITE.faceid);
+    if (t == null) return json({ erro: 'grande' }, 413);
+    let b; try { b = JSON.parse(t); } catch { return json({ erro: 'formato' }, 400); }
+    const rpId = url.hostname, ip = req.headers.get('CF-Connecting-IP') || 'local';
+    let r;
+    if (rota === '/api/faceid/opcoes') r = await db.faceidOpcoes(token, b?.tipo === 'cadastro' ? 'cadastro' : 'entrada', rpId);
+    else if (rota === '/api/faceid/cadastrar') r = await db.faceidCadastrar(token, b, url.origin, rpId);
+    else if (rota === '/api/faceid/entrar') {
+      r = await db.faceidEntrar(b, url.origin, rpId, ip);
+      if (!r.erro) return json({ usuario: r.usuario, nome: r.nome, login: r.login, ia: r.ia }, 200, { 'Set-Cookie': cookie(r.token, r.maxAge) });
+    } else return json({ erro: 'rota' }, 404);
+    if (r.erro === 'sessao') return json(r, 401);
+    if (r.erro === 'bloqueado') return json(r, 429);
+    return json(r, r.erro ? 400 : 200);
   }
 
   if (rota === '/api/eu' && !post) {
     const s = await db.eu(token);
     if (!s) return json({ erro: 'sessao' }); // sem login ainda: não é erro, a página mostra a tela de entrar
-    return json({ usuario: s.usuario, nome: s.nome, ia: s.ia }, 200, s.renovar ? { 'Set-Cookie': cookie(token, s.renovar) } : {});
+    return json({ usuario: s.usuario, nome: s.nome, login: s.login, ia: s.ia }, 200, s.renovar ? { 'Set-Cookie': cookie(token, s.renovar) } : {});
   }
 
   if (rota === '/api/sair' && post) {

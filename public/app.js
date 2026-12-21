@@ -71,7 +71,7 @@ const opcoesCat = (entrada, sel) => entrada
   ? CATS_E.map(([k, n]) => `<option value="${k}"${k === sel ? ' selected' : ''}>${n}</option>`).join('')
   : [['ess', 'Essenciais'], ['estilo', 'Estilo de vida'], ['futuro', 'Futuro']].map(([g, n]) => `<optgroup label="${n}">${CATS.filter(c => c[2] === g).map(c => `<option value="${c[0]}"${c[0] === sel ? ' selected' : ''}>${c[1]}</option>`).join('')}</optgroup>`).join('');
 
-const S = { mes: ymHoje(), view: 'inicio', filtro: '', rec: new Map(), meses: new Map(), cfg: { meta: 20 }, an: new Map(), anLocal: new Map(), edit: null, busca: '', pronto: false, ia: null, iaOk: false, aberto: false, imp: null, impAberto: false, logado: false, abertosL: new Set(), usuario: '', uso: null };
+const S = { mes: ymHoje(), view: 'inicio', filtro: '', rec: new Map(), meses: new Map(), cfg: { meta: 20 }, an: new Map(), anLocal: new Map(), edit: null, busca: '', pronto: false, ia: null, iaOk: false, aberto: false, imp: null, impAberto: false, logado: false, abertosL: new Set(), usuario: '', nome: '', login: '', uso: null, fidOferta: false };
 let catTocada = false, opener = null;
 
 /* ---------- conversa com o servidor ---------- */
@@ -92,21 +92,22 @@ const ia = (tipo, body, signal) => api('/api/ia/' + tipo, { body, signal }).then
 /* ---------- login ---------- */
 // A senha é conferida no servidor; a página guarda só um cookie de sessão que o JavaScript não lê.
 function destrancar(eu) {
-  S.usuario = eu.usuario; S.iaOk = !!eu.ia; S.logado = true;
+  S.usuario = eu.usuario; S.nome = eu.nome || ''; S.login = eu.login || eu.usuario; S.iaOk = !!eu.ia; S.logado = true;
   document.body.classList.remove('trancado', 'iniciando');
-  $('lg-erro').textContent = '';
+  $('lg-erro').textContent = ''; $('lg-fid-erro').textContent = '';
   estado('Carregando…');
-  sincronizar(); carregarUso();
+  sincronizar(); carregarUso(); ofertaFid();
   irView(); render();
 }
 function trancar(msg) {
-  S.logado = false; fechar(); fecharImp(); S.imp = null;
+  S.logado = false; S.fidOferta = false; fechar(); fecharImp(); S.imp = null;
   docs.clear(); pendentes.clear(); versao = 0; S.pronto = false; S.uso = null; S.anLocal.clear(); derivar();
   document.body.classList.remove('iniciando'); document.body.classList.add('trancado');
   $('lg-pass').value = ''; $('lg-erro').textContent = msg || '';
-  $('lg-user').focus({ preventScroll: true });
+  if (!telaFid()) $('lg-user').focus({ preventScroll: true });
 }
-function sessaoTerminou() { if (S.logado) trancar('Sua sessão terminou. Entre de novo.'); }
+// Com Face ID ativado, o fim da sessão é normal (15 minutos sem usar): a tela só pede o Face ID de novo.
+function sessaoTerminou() { if (S.logado) trancar(fidLocal() ? '' : 'Sua sessão terminou. Entre de novo.'); }
 $('lg-form').addEventListener('submit', async e => {
   e.preventDefault();
   const bt = $('lg-form').querySelector('button[type=submit]');
@@ -114,7 +115,7 @@ $('lg-form').addEventListener('submit', async e => {
   if (bt.disabled) return;
   if (!usuario || !senha) { $('lg-erro').textContent = 'Preencha o usuário e a senha.'; return; }
   bt.disabled = true; bt.textContent = 'Entrando…'; $('lg-erro').textContent = '';
-  try { destrancar(await api('/api/login', { body: { usuario, senha, lembrar: $('lg-lembrar').checked } })); }
+  try { destrancar(await api('/api/login', { body: { usuario, senha, lembrar: $('lg-lembrar').checked, faceid: !!fidLocal() } })); }
   catch (err) {
     const min = num(err.d?.minutos) || 15;
     $('lg-erro').textContent = err.code === 'senha' ? 'Usuário ou senha incorretos.'
@@ -129,6 +130,132 @@ $('sair').addEventListener('click', async () => {
   await api('/api/sair', { body: {} }).catch(() => {});
   location.replace(location.pathname);
 });
+
+/* ---------- Face ID ---------- */
+// Usa as chaves de acesso do iPhone (passkeys): o Face ID libera uma chave que fica guardada no aparelho,
+// e o servidor confere a assinatura dela. Nem a página nem o servidor veem o rosto ou a chave privada.
+const BIO = /iPhone|iPad|iPod/.test(navigator.userAgent) ? 'Face ID' : 'biometria';
+const FID = 'cg-faceid', FID_NAO = 'cg-faceid-nao', DIA_MS = 864e5;
+const b64u = buf => { let s = ''; for (const b of new Uint8Array(buf)) s += String.fromCharCode(b); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
+const deB64u = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - s.length % 4) % 4)), c => c.charCodeAt(0));
+const lerLocal = k => { try { return localStorage.getItem(k); } catch { return null; } };
+const gravarLocal = (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch {} };
+// Quem ativou o Face ID neste aparelho: { usuario, nome }.
+const fidLocal = () => { try { const f = JSON.parse(lerLocal(FID) || 'null'); return f?.usuario ? f : null; } catch { return null; } };
+let fidSuporte = null;
+const temFaceId = () => fidSuporte ??= (async () => {
+  try {
+    return !!(window.PublicKeyCredential && typeof window.AuthenticatorAttestationResponse?.prototype?.getPublicKey === 'function'
+      && await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable());
+  } catch { return false; }
+})();
+// O desafio do servidor é buscado antes do toque: o Safari só abre o Face ID logo depois de um toque.
+const opFid = { entrada: null, cadastro: null };
+async function prepararFid(tipo) {
+  try { opFid[tipo] = { ...await api('/api/faceid/opcoes', { body: { tipo } }), t: Date.now() }; } catch { opFid[tipo] = null; }
+}
+async function pegarOpFid(tipo) {
+  let o = opFid[tipo]; opFid[tipo] = null;
+  if (!o || Date.now() - o.t > 4 * 60e3) { await prepararFid(tipo); o = opFid[tipo]; opFid[tipo] = null; }
+  return o;
+}
+const erroFid = e => ({ code: e?.name === 'NotAllowedError' || e?.name === 'AbortError' ? 'cancelado' : 'aparelho' });
+
+// Tela de entrar: com Face ID ativado neste aparelho, mostra só o botão do Face ID (a senha fica num link).
+function telaFid() {
+  const f = fidLocal();
+  $('login').classList.toggle('fid', !!f);
+  $('login').classList.toggle('comfid', !!f);
+  $('lg-fid').hidden = !f;
+  $('lg-fid-erro').textContent = '';
+  $('lg-fid-t').textContent = 'Entrar com ' + BIO;
+  $('lg-sub').textContent = f ? `Oi, ${f.nome || 'tudo bem'}! Toque no botão para entrar.` : 'Entre para ver e lançar as finanças do mês.';
+  if (f) prepararFid('entrada');
+  return !!f;
+}
+function mostrarSenha(msg) {
+  const f = fidLocal();
+  $('login').classList.remove('fid');
+  $('login').classList.toggle('comfid', !!f);
+  if (!f) $('lg-fid').hidden = true;
+  if (f && !$('lg-user').value) $('lg-user').value = f.login || f.usuario;
+  $('lg-erro').textContent = msg || '';
+  ($('lg-user').value ? $('lg-pass') : $('lg-user')).focus();
+}
+$('lg-senha').addEventListener('click', () => mostrarSenha());
+$('lg-fid-bt').addEventListener('click', async () => {
+  const bt = $('lg-fid-bt');
+  if (bt.disabled) return;
+  bt.disabled = true; $('lg-fid-erro').textContent = '';
+  try {
+    const o = await pegarOpFid('entrada');
+    if (!o) throw { code: 'rede' };
+    let cred;
+    try { cred = await navigator.credentials.get({ publicKey: { challenge: deB64u(o.desafio), rpId: o.rpId, userVerification: 'required', timeout: 120000 } }); }
+    catch (e) { throw erroFid(e); }
+    if (!cred) throw { code: 'cancelado' };
+    const r = cred.response;
+    const eu = await api('/api/faceid/entrar', { body: { id: b64u(cred.rawId), cliente: b64u(r.clientDataJSON), auth: b64u(r.authenticatorData), assinatura: b64u(r.signature) } });
+    gravarLocal(FID, JSON.stringify({ usuario: eu.usuario, nome: eu.nome, login: eu.login }));
+    destrancar(eu);
+  } catch (err) {
+    const c = err?.code, min = num(err?.d?.minutos) || 15;
+    if (c === 'faceid_desconhecido') { gravarLocal(FID, null); mostrarSenha(`O ${BIO} deste aparelho não está mais cadastrado. Entre com a senha para ativar de novo.`); }
+    else $('lg-fid-erro').textContent = c === 'cancelado' ? ''
+      : c === 'rede' ? 'Sem conexão com a internet. Confira a rede e tente de novo.'
+      : c === 'bloqueado' ? `Muitas tentativas. Tente de novo daqui a ${min} ${min === 1 ? 'minuto' : 'minutos'} ou entre com a senha.`
+      : c === 'faceid_expirou' ? 'Demorou um pouco. Toque de novo.'
+      : `Não deu para entrar com ${BIO}. Tente de novo ou entre com a senha.`;
+    if (!S.logado) prepararFid('entrada');
+  } finally { bt.disabled = false; }
+});
+
+// Oferta de ativar, no Início: só em aparelho com Face ID (ou outra biometria) e enquanto não foi ativado aqui.
+async function ofertaFid() {
+  const ok = !fidLocal() && !(num(lerLocal(FID_NAO)) > Date.now()) && await temFaceId();
+  S.fidOferta = ok && S.logado;
+  if (S.fidOferta) {
+    $('fid-of-t').textContent = 'Entrar com ' + BIO;
+    $('fid-of-p').textContent = BIO === 'Face ID'
+      ? 'Da próxima vez, é só olhar para o celular, sem digitar a senha. Por segurança, o app pede o Face ID sempre que você volta depois de 15 minutos sem usar.'
+      : 'Entre sem digitar a senha. Por segurança, o app pede a biometria sempre que você volta depois de 15 minutos sem usar.';
+    $('fid-erro').textContent = '';
+    prepararFid('cadastro');
+  }
+  agendar();
+}
+async function ativarFid(bt) {
+  if (bt.disabled) return;
+  bt.disabled = true; $('fid-erro').textContent = '';
+  try {
+    const o = await pegarOpFid('cadastro');
+    if (!o) throw { code: 'rede' };
+    let cred;
+    try {
+      cred = await navigator.credentials.create({ publicKey: {
+        challenge: deB64u(o.desafio), rp: { id: o.rpId, name: 'Controle de Gastos' },
+        user: { id: deB64u(o.uid), name: o.login, displayName: o.nome },
+        pubKeyCredParams: o.algs.map(alg => ({ type: 'public-key', alg })),
+        authenticatorSelection: { authenticatorAttachment: 'platform', residentKey: 'required', requireResidentKey: true, userVerification: 'required' },
+        attestation: 'none', timeout: 120000
+      } });
+    } catch (e) { throw erroFid(e); }
+    const r = cred?.response, spki = r?.getPublicKey?.(), auth = r?.getAuthenticatorData?.();
+    if (!spki || !auth) throw { code: 'aparelho' };
+    await api('/api/faceid/cadastrar', { body: { id: b64u(cred.rawId), cliente: b64u(r.clientDataJSON), auth: b64u(auth), spki: b64u(spki), alg: r.getPublicKeyAlgorithm() } });
+    gravarLocal(FID, JSON.stringify({ usuario: S.usuario, nome: S.nome, login: S.login }));
+    S.fidOferta = false; agendar();
+    toast(BIO === 'Face ID' ? 'Face ID ativado. Da próxima vez, é só olhar para o celular.' : 'Biometria ativada.');
+  } catch (err) {
+    const c = err?.code;
+    if (c !== 'sessao') $('fid-erro').textContent = c === 'cancelado' ? ''
+      : c === 'rede' ? 'Sem conexão com a internet. Tente de novo.'
+      : c === 'aparelho' ? `Este aparelho não conseguiu ativar o ${BIO}.`
+      : 'Não deu para ativar agora. Tente de novo.';
+    if (S.logado) prepararFid('cadastro');
+  } finally { bt.disabled = false; }
+}
+function recusarFid() { gravarLocal(FID_NAO, String(Date.now() + 30 * DIA_MS)); S.fidOferta = false; agendar(); }
 
 /* ---------- cálculos ---------- */
 function norm(d) {
@@ -186,6 +313,7 @@ function render() {
   $('s-mes-t').textContent = `Só em ${nomeMes(S.mes)} (só o valor)`;
   $('s-diante-t').textContent = `De ${nomeMes(S.mes)} em diante`;
   for (const v of VIEWS) $('v-' + v).hidden = v !== S.view;
+  $('fid-of').hidden = !(S.fidOferta && S.view === 'inicio');
   document.querySelectorAll('.tab').forEach(a => a.dataset.v === S.view ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   const t = resumo(S.mes);
   renderHero(t);
@@ -1020,6 +1148,8 @@ document.addEventListener('click', e => {
   else if (a === 'impdescartar') { S.imp = { etapa: 'escolher' }; renderImp(); }
   else if (a === 'impver' || a === 'impia') { const m = S.imp.mesPrincipal; fecharImp(); S.imp = null; irMes(m); irPara(a === 'impia' ? 'ia' : 'lancamentos'); if (a === 'impia') setTimeout(analisar, 50); }
   else if (a === 'rman') apagarAnalise();
+  else if (a === 'fidon') ativarFid(b);
+  else if (a === 'fidnao') recusarFid();
   else if (a === 'rmlote') { const lid = b.dataset.l; mudar([{ path: `meses/${S.mes}/lotes/${lid}`, data: null }], 'Extrato removido deste mês.'); }
 });
 $('imp-c').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'imp-senha') { e.preventDefault(); const s = e.target.value; if (s) lerPdf(s); } });

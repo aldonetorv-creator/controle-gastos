@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="versao" content="2026-12-21.1">
-<title>Controle de gastos</title>
-<meta name="description" content="Controle de gastos mês a mês: faturamento, gastos fixos, recorrentes e variáveis, com extrato do banco organizado por IA.">
+<meta name="versao" content="2026-12-21.2">
+<title>Controle de Gastos</title>
+<meta name="description" content="Controle de Gastos mês a mês: faturamento, gastos fixos, recorrentes e variáveis, com extrato do banco organizado por IA.">
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#81d8d0" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0b0b0b" media="(prefers-color-scheme: dark)">
@@ -37,7 +37,7 @@ button,summary,label[for]{cursor:pointer}
 .app{max-width:640px;margin-inline:auto;padding-inline:16px}
 body.trancado>:not(#login){display:none!important}
 body:not(.trancado) #login{display:none}
-body.iniciando #lg-form,body.iniciando .lg>p{visibility:hidden}
+body.iniciando #lg-form,body.iniciando #lg-fid,body.iniciando .lg>p{visibility:hidden}
 body.trancado{padding-bottom:0}
 
 /* login */
@@ -45,7 +45,14 @@ body.trancado{padding-bottom:0}
 .lg{width:100%;max-width:400px}
 .lg h1{font-size:clamp(34px,10vw,44px);margin-bottom:6px}
 .lg>p{color:var(--fsub);margin-bottom:24px}
-.lg form{background:var(--card);color:var(--ink);border-radius:24px;padding:22px;display:grid;gap:14px;box-shadow:0 10px 30px rgb(0 0 0/.12)}
+.lg form,.lgc{background:var(--card);color:var(--ink);border-radius:24px;padding:22px;display:grid;gap:14px;box-shadow:0 10px 30px rgb(0 0 0/.12)}
+.lgc{margin-bottom:14px}
+.lgc .lnk{justify-self:center}
+.lgc .erro{margin:0}
+.lgc .erro:empty,.fidof .erro:empty{display:none}
+#login.fid #lg-form{display:none}
+#login:not(.fid) #lg-senha{display:none}
+#login.comfid .sw{display:none}
 .lg label>span:first-child{display:block;font-size:14px;font-weight:600;margin:0 2px 4px}
 .lg input[type=text],.lg input[type=password]{width:100%;min-height:52px;border-radius:14px;border:1.5px solid var(--line);background:var(--card);padding:8px 14px;font-size:16px}
 
@@ -219,6 +226,10 @@ main{padding-top:16px;display:block}
 .x{width:44px;height:44px;border-radius:50%;border:0;background:var(--soft);display:grid;place-items:center;flex:none}
 .del{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 16px;border-radius:22px;border:0;background:var(--soft);font-weight:600;flex:none;margin-left:auto}
 .lnk{background:none;border:0;padding:0;min-height:44px;font-weight:600;text-decoration:underline;color:var(--grey)}
+.fidof{margin-bottom:14px}
+.fidof .ft{display:flex;gap:14px;align-items:flex-start;margin-bottom:14px}
+.fidof .ft svg{flex:none;margin-top:2px}
+.fidof p{margin-top:4px}
 .seg{border:0;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .seg input,.seg2 input{position:absolute;opacity:0;width:1px;height:1px;margin:0}
 .seg label,.seg2 label{min-height:48px;border-radius:14px;border:1.5px solid var(--line);display:flex;align-items:center;justify-content:center;font-weight:600;text-align:center;padding:4px 8px;user-select:none;line-height:1.2}
@@ -281,8 +292,13 @@ body.folha #toast{bottom:calc(16px + env(safe-area-inset-bottom,0px))}
 <body class="trancado iniciando">
 <div id="login">
   <div class="lg">
-    <h1>Controle de gastos</h1>
-    <p>Entre para ver e lançar as finanças do mês.</p>
+    <h1>Controle de Gastos</h1>
+    <p id="lg-sub">Entre para ver e lançar as finanças do mês.</p>
+    <div id="lg-fid" class="lgc" hidden>
+      <button id="lg-fid-bt" class="pri" type="button"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><path d="M9 9v1.5M15 9v1.5M12 9v4h-1M9.5 15.5c1.4 1.1 3.6 1.1 5 0"/></svg><span id="lg-fid-t">Entrar com Face ID</span></button>
+      <p id="lg-fid-erro" class="erro" role="alert"></p>
+      <button id="lg-senha" class="lnk" type="button">Entrar com a senha</button>
+    </div>
     <form id="lg-form" novalidate>
       <label><span>Usuário</span><input id="lg-user" type="text" name="username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false"></label>
       <label><span>Senha</span><input id="lg-pass" type="password" name="password" autocomplete="current-password"></label>
@@ -295,7 +311,7 @@ body.folha #toast{bottom:calc(16px + env(safe-area-inset-bottom,0px))}
 
 <header class="field">
   <div class="app">
-    <div class="l1"><span class="marca">Controle de gastos</span><div><span id="estado" class="estado">Conectando…</span><button id="sair" class="sair" type="button">Sair</button></div></div>
+    <div class="l1"><span class="marca">Controle de Gastos</span><div><span id="estado" class="estado">Conectando…</span><button id="sair" class="sair" type="button">Sair</button></div></div>
     <div class="mesnav" role="group" aria-label="Mês">
       <button id="m-ant" class="ib" type="button" aria-label="Mês anterior"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
       <strong id="mes-nome" aria-live="polite">—</strong>
@@ -307,6 +323,12 @@ body.folha #toast{bottom:calc(16px + env(safe-area-inset-bottom,0px))}
 </header>
 
 <main class="app">
+  <div id="fid-of" class="card fidof" hidden>
+    <div class="ft"><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><path d="M9 9v1.5M15 9v1.5M12 9v4h-1M9.5 15.5c1.4 1.1 3.6 1.1 5 0"/></svg><div><h2 id="fid-of-t">Entrar com Face ID</h2><p class="muted" id="fid-of-p">Da próxima vez, é só olhar para o celular, sem digitar a senha.</p></div></div>
+    <button class="pri" type="button" data-a="fidon">Ativar</button>
+    <button class="sec2" type="button" data-a="fidnao">Agora não</button>
+    <p id="fid-erro" class="erro" role="alert"></p>
+  </div>
   <section id="v-inicio" class="view" aria-label="Início"></section>
 
   <section id="v-lancamentos" class="view" aria-label="Lançamentos" hidden>
